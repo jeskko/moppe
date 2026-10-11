@@ -22,20 +22,9 @@ boot and run on all three models. Narrative: [md5x-history.md](md5x-history.md).
 | `../oh5nxo/mods/MD50bis/sch/` | Nokia service texts: `Prosessorimod_PE2_ja_PE2A.pdf` (18 pp., MD50 processor module text + schematics), `Prosessorimod_PE1A.pdf` (schematic, layout), `AudioProcessor_AP1.pdf` (8 pp.), ME59 NR schematics; `*.ocr.txt` (2026-10-02). `md59schemas/` GIFs of the MD59 boards |
 | `reference/datasheets/` | CDP1802A/AC/BC (Intersil, 27 pp., instruction cycles and timing waveforms), CDP1805AC/1806AC (Harris 1991 databook extract, 15 pp., extended instructions and counter/timer), RCA MPM-201A CDP1802 user manual (1976, 117 pp.), MC145152-2 (4-page excerpt). Not found: MAS7205/7825, MC145156/MC145146, 93C06 |
 
-**Original Nokia NMT-450 firmware** is in `reference/oh5nxo/mods/Mx5x/orig/`
-(dumped by OH5NXO in 1997; not ours to publish):
-`MD59SB.raw.orig` (32 KB, MD59; code to ~0x5000) and `na0` + `na1`
-(2 x 8 KB 27C64, MD50; `na0` at 0000 and `na1` at 4000, each mirrored in
-its 16 KB window). Unannotated disassemblies: `foo` (MD59), `foo0`/`foo1`/`md0`.
-No original ME59 (NMT-900) image. First boots in moppe-emu (2026-10-11):
-- MD59: lamp test, then OFF1 power-off at 1.77 s. With the LOCAL jumper
-  it stays on and shows "LOCAL" / "Error 10". It bit-bangs /EF2 in
-  0x0600-0x0A00, presumably the 93C06 ID EEPROM, which the emulator does
-  not model. The ME59 manual says the ID memory (subscriber number, lock
-  code) is written with LOCAL commands 70-77 and 80-87.
-- MD50: lamp test, one synth load at 2.4 s (N=228 A=25), then it stays in
-  a loop around 0x5A0D with a blank display for 30 s without a watchdog
-  reset. The 74S287 ID PROM reads 0xFF.
+Original Nokia NMT-450 firmware for the MD59 and MD50 is in OH5NXO's
+archive; running it against an emulated NMT network is its own topic:
+[nmt.md](nmt.md).
 
 Firmware lineages: OH5NXO (1997-2000) → OH3NWQ `mx5x.asm` (1999-2014,
 one source, `-DMD50/-DMD59/-DME59`, handset `-DCU53/-DCU59`, region and
@@ -99,25 +88,6 @@ were read from the images, so pin-level details are a best reading.
 - **Watchdog** 4020 at 19.2 kHz from the modem: restart 106 ms after the last WDR, OFF3 at 213 ms (the stage names Q12/Q13 suggest twice those); LK2 disables it. Normal Nokia firmware pulses WDR every 10 ms.
 - **Power:** OFF1 rising edge cuts the supply; RAM has lithium backup.
 - **PE1A vs PE2 vs PE2A:** PE1A has one 28-pin RAM with an 8k/2k jumper (LK4); PE2 and PE2A have 2 x 1Kx4. PE2 and PE2A differ only in the reset / RAM-protect circuit (PE2: 6.2 V zener, 4013; PE2A: 7.5 V zener, BCW32s, 4093).
-
-## osmocom-analog NMT (for running the original firmware)
-
-Docs at http://osmocom-analog.eversberg.eu/docs/nmt.html (HTTP only; HTTPS
-is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-analog
-(checked at 0c72677, 2025-12-06; GPL, so we don't copy code from it).
-- Base station plus MTX only, with no mobile side. NMT-450 is the default
-  and NMT-900 is also supported. `-Y FI,1` selects Finland, traffic areas
-  81..89. Channel 1 is 463.000 MHz down and 453.000 MHz up.
-- Audio goes through ALSA (`-a hw:X,Y`, `-s` sample rate) or an SDR
-  (SoapySDR/UHD). `--read-rx-wave`, `--write-tx-wave` and the other wave
-  options allow offline runs, and `-l 1` gives an internal loopback.
-- What it expects from the phone: a roaming seizure, then an identity
-  with a 3-digit password (K1K2K3, from the ID memory). SIS
-  authentication is optional. The phone must loop the SAT tone back
-  (Goertzel detection around 4 kHz), and the compandor is switched in
-  for speech.
-- FFSK: 1200 Hz = 1, 1800 Hz = 0, 1200 bit/s. A frame is 15 bit-sync
-  bits, 11 frame-sync bits and 140 coded bits (64 data bits).
 
 ## Related: Talkman 520/620 (TMF-1 / TMN-1)
 

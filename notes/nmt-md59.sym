@@ -1,0 +1,13 @@
+; Symbols for the original Mobira Talkman MD59 ROM (MD59SB.raw.orig),
+; for emu/python/cdp1802dis.py --syms.  "ADDR name [; comment]", hex.
+; Our own reverse-engineering notes; the ROM itself is Nokia's.
+3B51 local_loop      ; LOCAL-mode command loop
+3C26 ee_readall      ; 93C06: read 16 words into 8000-801F (big-endian)
+3D2C ee_idle         ; DI low, CS low
+3D43 ee_deselect     ; CS low
+3D50 ee_cmd          ; CS high, dummy clock, start bit, 8 bits of rB
+3D68 ee_out8         ; shift rB out on DI, MSB first
+3DC3 ee_boot         ; boot-time EEPROM read
+3F16 local_72        ; 72#: number entry, needs programming rights
+4173 pm_read         ; programming module: CS3, inline count, nibbles into 8024
+4793 local_error     ; show "Error rB" and return to local_loop
