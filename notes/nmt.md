@@ -39,10 +39,15 @@ up; F5 the network calls the phone, F6 the network hangs up;
 plus the sound options for speech. Sound devices are ALSA names;
 `pipewire:NODE=<node name>` picks one PipeWire node (needs a sink or
 source; for a virtual source it falls back to the default output).
-`--net-audio` is osmocom's `-c` (or `-e` among osmocom's options to echo
-the phone's speech back); `--hold-music FILE` loads a private null sink
-plus a remapped source with `pactl` and loops FILE (via ffmpeg) into it
-with pw-play, which never falls back to the speakers.
+`--net-audio` is the network's end of a call (osmocom's `-c`; or `-e`
+among osmocom's options to echo the phone's speech back);
+`--hold-music FILE` plays FILE (anything ffmpeg reads) instead of the
+network's microphone. Both go through a NetworkEnd: a private null sink
+plus a remapped source loaded with `pactl`, fed by nmtlink with pw-play
+(never falls back to the speakers). osmocom's console answers a call
+from the phone at once, so the NetworkEnd plays `--rings N` (default
+3) of Nordic ringback (425 Hz, 1 s on / 4 s off) first, as an NMT
+exchange does in-band; calls to the phone connect at once.
 
 Pieces: `emu/python/nmtframe.py` (frames, Hagelbarger), `ffsk.py`
 (FFSK modem), `nmtlink.py` (osmocom in a pty, the link, handset and
@@ -260,6 +265,14 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
   when there is no FFSK. (With FFSK as the carrier test, the phone lost
   the channel as soon as osmocom connected silent speech, and osmocom
   dropped the call after 3 s without SAT.)
+- Network end (NetworkEnd): its state follows osmocom's log lines
+  ("Incoming call from" = a call from the phone, "Connect audio",
+  "Call disconnected"/"Call hangup"/"Entering IDLE state"); it writes
+  20 ms blocks at most 100 ms ahead of the wall clock, so ringback starts
+  on time. The phone opens its earpiece about 1.2 s after osmocom
+  connects audio, so the first ring is mostly unheard. The network's
+  microphone is scaled 0.5 of full scale -> nominal like the radio side;
+  the network's speaker is osmocom's own scale (nominal at 0.112).
 - Phone audio paths in the host: earpiece = speech band (300-3400 Hz)
   through H or HF, expanded; microphone through S only while the SAT
   loop is closed and no data goes out (S also pulses at idle; with it

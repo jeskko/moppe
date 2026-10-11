@@ -142,3 +142,17 @@
   with node.dont-fallback/dont-reconnect; stale nmtlink_hold modules are
   unloaded at start; SIGTERM/SIGHUP close cleanly; aplay is killed if
   SIGTERM does not end it.
+
+## 2026-10-12: ringback
+
+- osmocom's console answers calls from the phone at once (hard-coded).
+  Chosen: in-band ringback from nmtlink (an NMT exchange sends call
+  progress as audio, so the phone hears the same), not a console patch.
+  HoldMusic became NetworkEnd (hold music or the network's microphone,
+  ringback, silence when idle), driven by osmocom's log lines.
+- Checked on private sinks: rings then music at the phone's earpiece
+  (ring cadence 4 s), music at once for a call to the phone, live
+  network microphone after a ring and with --rings 0. The first ring is
+  mostly lost to the phone's late earpiece (default 3 rings). The live
+  microphone was 10 dB hot on osmocom's scale; now scaled like the
+  radio's devices (0.26 rms in, 0.28 rms at the earpiece).
