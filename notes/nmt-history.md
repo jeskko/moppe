@@ -101,3 +101,44 @@
   number; console input through a FIFO on `script`'s stdin) with ringing
   (CALL LED blinking at 1 Hz), answer, SAT, and release by osmocom (`h`)
   all work.
+
+## 2026-10-11/12: real time, speech, music on hold, TUI
+
+- nmtlink.py restructured: osmocom started in a Python pty (no script,
+  no console FIFO), log lines parsed; Session class shared with
+  md5xtui.py (F5/F6 for the network, `--nmt-log`).
+- Speech paths in the link; sound devices through aplay/arecord (ALSA
+  names). Hold music: `pipewire:NODE=` on a null sink captured silence
+  (no monitor); a null sink with media.class Audio/Source/Virtual made
+  the playback fall back to the default output (a 1 kHz test tone
+  played on the user's speakers, twice). A plain null sink plus
+  module-remap-source of its monitor works once unmuted.
+- Levels: first uplink 22 dB low with the compandors on; osmocom's code
+  gives the call audio scale (SPEECH_LEVEL * 0.7079) and the compandor
+  unity (3 kHz = wave 0.64, same as ours). The apparent compandor
+  mismatch was a run with 229 call-playback underruns; with
+  `--call-buffer 200` both directions measure as predicted.
+- ME59's CC bit never set by the MD59 firmware during calls (latch log
+  through a call: latch 1 = C/E, latch 7 = 1); compandor tied to the SAT
+  loop instead.
+- Real time showed osmocom's wall-clock timeouts for the first time:
+  "Timeout ... loosing supervisory signal" after Connect audio. Cause:
+  the link took "no FFSK" for "no carrier", so silence from osmocom
+  closed the phone's SQ. Carrier is now any signal.
+- Incoming call in real time: identity reply too late for osmocom's 8
+  frames (round trip ~0.2 s); osmocom `-b 10` and 20 ms prefill.
+- Answer frames lost only with sound devices: a per-block trace showed
+  the phone's FFSK 0.56 s behind its slots from the first block. The
+  emulator did not step the bit grid while off, so the first run after
+  the warm boot's power-on caught up with a burst of stale slots; the
+  microphone (S, gated at the right time) then covered the late answer
+  frames. Fixed in md5x.c (air goes on while off: BS bits pass unheard,
+  TX slots say off); ham builds bit-identical on old/new library over a
+  session with power cycles; regression test in test_nmt_audio.py.
+  Microphone also gated to the SAT loop and away from data.
+- A faulthandler run (timeout -s USR1 only dumps) outlived its test and
+  its hold-music aplay moved to the speakers when the test sinks were
+  unloaded (the user heard it). Hold music now plays through pw-play
+  with node.dont-fallback/dont-reconnect; stale nmtlink_hold modules are
+  unloaded at start; SIGTERM/SIGHUP close cleanly; aplay is killed if
+  SIGTERM does not end it.
