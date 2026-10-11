@@ -42,9 +42,41 @@ Next, in order:
    takes no password in `72#`. Where else could it come from?
 4. **Country key**: 55#/56# set the pair; the key is not found. Needed
    for `-Y FI,x` (country 8).
-5. **Live sound**: an ALSA loopback (`snd-aloop`, needs root to load)
-   would let osmocom run in real time with the emulator paced to it.
+5. **Live sound** (after calls work): PipeWire is enough, no
+   `snd-aloop`. osmocom runs in real time on `-a pipewire` (checked
+   2026-10-11: 4.91 s of audio in 5 s, no underruns). Plan: two null
+   sinks (`pactl load-module module-null-sink`), osmocom targeted with
+   `PIPEWIRE_NODE` or `pw-link`, a real-time mode in nmtlink.py through
+   `pw-cat`/`pw-record`; osmocom's headset audio (`--call-device`) on
+   PipeWire too. Get the null-sink node id right, or the FFSK plays on
+   the default output.
 6. **MD50 original** (`na0`/`na1`): 74S287 ID PROM format, same path.
+
+### Working notes for the next session
+
+- Build osmocom once into a lasting directory (`build.sh ~/osmo`); the
+  2026-10-11 builds were in a session scratchpad and are gone.
+- To call the phone from osmocom, its console needs keystrokes: `script`
+  passes its own stdin to the pty, so feed digits through a FIFO on
+  run-nmt.sh's stdin (not done yet). For dialling from the phone,
+  nmtlink.py needs a key script option (e.g. `--keys 18.0:0130,19.0:offhook`;
+  `Radio.type()`, `set_hook()`).
+- Kill osmocom with `pkill -x nmt`; `pkill -f` patterns can match your own
+  shell command.
+- RE method that worked: coverage diff of two scenarios
+  (`Radio.coverage(clear=True)`), `iolog()` for port/flag access with PCs,
+  breakpoints + `trace(4096)` collapsed into runs, then
+  `emu/python/cdp1802dis.py ROM --cov F --scrt 4 --syms notes/nmt-md59.sym`.
+  Add each understood routine to `nmt-md59.sym`.
+- The ME59 service manual OCR
+  (`reference/md5x/huolto-ohjeet/ME59NR_Huolto-ohje.ocr.txt`) has the NMT
+  procedures (network chapter around lines 1000-1500, LOCAL commands
+  around 2780-3660); the MD59 firmware follows it closely.
+- Tests: `make -C emu test-md5x` (24, of which `test_md59orig.py` and
+  `test_nmt_audio.py` use the original ROM). After a board change, check
+  the six ham builds for identical behaviour (old vs new libmd5x.so,
+  digests of RAM/CPU/events/LCD over a scripted session; see
+  nmt-history.md).
 
 ## ROM images
 
