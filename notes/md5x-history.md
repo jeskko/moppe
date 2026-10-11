@@ -21,3 +21,10 @@ and booted both firmware lineages. Steps and findings:
   txoff waits for "no RF output"), and MD59's RF_OFF is on /EF2.
 - OH1E's font packs glyph bits 6..4 one place up ("654_3210"); the
   Python harness converts.
+
+## 2026-10-11: original Nokia ROMs
+
+- Found original MD59 and MD50 dumps in OH5NXO's `Mx5x/orig/`. The
+  question was whether they could run against osmocom-analog's NMT base
+  station. Boot results are in md5x.md. Missing pieces: the 93C06 / ID
+  PROM, a bit-level MAS7205 (hunt mode, frame sync), SAT, and FFSK audio.
