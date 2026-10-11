@@ -72,3 +72,32 @@
   firmware results bit-identical, RAM included.
 - First closed-loop run: roaming update complete. osmocom shows the
   password as "aaa" (nibble 0; NMT codes digit 0 as 0xA).
+
+## 2026-10-11 (later): calls
+
+- osmocom rebuilt into ~/osmo (the earlier build was in a scratchpad).
+- nmtlink.py got a handset script (`--keys`). First outgoing call went
+  through all signalling to "call established" at once, but osmocom got
+  DD23456 for 0123456 (and DD76543 for 9876543): the first two digits
+  always value 0. Keys and display were right; the dial buffer at
+  0x839A was right; a watch on the digit-frame index (0x835C/D) led to
+  the copy at 0x8300, and a watch there to stack pushes (0x3296, ISR
+  0x4C11). r2 was 0x8301 at top level from 0.074 s: single-stepping
+  found `sret r6` at 0x39FA after `scal r6` at 0x0162 made with X = rB.
+  A firmware quirk of the cold start; a power cycle with RAM kept gives
+  r2 = 0x82FF.
+- The first warm-boot attempt broke the roaming update: the 4.5 s of TX
+  slots from before the link were turned into audio at the start, so the
+  phone's answers reached osmocom 4.5 s late. Drained with `tx_take()`.
+- osmocom kept the call up without SAT for 60 s of emulated time: its
+  timers are wall-clock and the run took 2 s. Its DSP log showed
+  "Supervisory level 0%". The ME59 manual's output table gives the SAT
+  gate as latch 1 bit 2 ("Ö"); looping the 4 kHz band back while it is
+  set gave 100% level and "Detected supervisory signal". The firmware
+  sets it at speech (41.4 s in the test) and for about 0.8 s during the
+  set-up.
+- Hang-up from the handset ("Received clearing by mobile phone"), call
+  to the phone through osmocom's console (`d` dials the last registered
+  number; console input through a FIFO on `script`'s stdin) with ringing
+  (CALL LED blinking at 1 Hz), answer, SAT, and release by osmocom (`h`)
+  all work.

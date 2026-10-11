@@ -29,3 +29,8 @@
 4C97 isr_rx          ; RX byte to 8380+ (pointer 833B)
 4CF5 isr_timer       ; 100 Hz tick
 0167 cold_init       ; cold start: country 5 area 0 at 83F4/F5
+3293 scrt_call       ; SCRT call (r4): push r6, r6 = inline address + 2
+32A3 scrt_ret        ; SCRT return (sep r5)
+39AC cold_39ac       ; called from cold start with X = rB, returns with X = r2 (stack +2)
+0EB2 digit_frame     ; digit frame: 835C count, 835D index into 8300 (00/FF + digit x3)
+3154 number_copy     ; copy the number 839A.. (count 8393) to 8300 for sending

@@ -8,59 +8,66 @@ radios are in [md5x.md](md5x.md); the emulator side is
 
 ## Start here
 
-**Milestone (2026-10-11): the original MD59 firmware registers on
-osmocom-analog's NMT base station.** In the emulator, linked in step
-through two FIFOs (no sound card, no real time), it finds the combined
-calling/traffic channel, sends a roaming seizure, answers the identity
-request and gets "Roaming updating confirmation"; afterwards SERV is lit
-and ROAM is not. Reproduce:
+**Milestone (2026-10-11): calls both ways.** In the emulator, linked in
+step to osmocom-analog's NMT base station through two FIFOs (no sound
+card, no real time), the original MD59 firmware registers (roaming
+update), dials out (osmocom: "Dialing complete 8123456->0123456, call
+established"), is called (paging, ringing, answer), loops SAT back
+(osmocom: "Detected supervisory signal with quality=100") and clears
+the call from either end. Reproduce:
 
     emu/tools/osmocom-analog/build.sh ~/osmo          # once; prints the nmt binary
     cd /tmp && ~/src/moppe/emu/tools/osmocom-analog/run-nmt.sh \
         ~/osmo/osmocom-analog/src/nmt/nmt \
-        ~/src/moppe/reference/oh5nxo/mods/Mx5x/orig/MD59SB.raw.orig 25 \
-        --eeprom 8123,456F,1234,0,111A,26FF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,14DC
+        ~/src/moppe/reference/oh5nxo/mods/Mx5x/orig/MD59SB.raw.orig 60 \
+        --eeprom 8123,456F,1234,0,111A,26FF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,14DC \
+        --keys 26:0123456,30:offhook,50:onhook
 
 (the EEPROM image is the one programmed in LOCAL: number 8 123456, lock
-code 1234). Pieces: `emu/python/nmtframe.py` (frames, Hagelbarger),
-`ffsk.py` (FFSK modem), `nmtlink.py` (the link),
+code 1234). For a call to the phone: `--bs-keys 26:d --keys
+35:offhook,50:onhook` (osmocom's console dials the last registered
+number on `d`; `h` hangs up). Times are emulated seconds and include a
+warm-boot lead-in of about 4.5 s (see "Cold start" below). Pieces:
+`emu/python/nmtframe.py` (frames, Hagelbarger), `ffsk.py` (FFSK modem),
+`nmtlink.py` (the link, handset and console scripts, SAT loop),
 `tools/osmocom-analog/wave-fifo-lockstep.patch` (osmocom's wave reader
 waits for data and reads FIFOs without a 1 s delay; GPL).
 
 Next, in order:
 
-1. **Calls**: dial from the handset (number, then off-hook) and call the
-   phone from osmocom (its console takes the 7-digit number; through
-   `script` it needs input on the pty). Expect the traffic channel to
-   need **SAT**: find how the firmware sees it (AP1 has a SAT filter
-   and a mute stage; maybe a status bit or the GPIN1 timing again) and
-   loop it back in the link (osmocom detects it with a Goertzel filter
-   at ~4 kHz and drops the call when it is missing).
-2. **Speech audio** both ways once a call holds (compandor: osmocom
-   switches its own; the phone's is analog hardware we don't model).
+1. **Speech audio** both ways (compandor: osmocom switches its own; the
+   phone's is analog hardware we don't model). Needs the phone's
+   receive/microphone paths in the host (H, S gates on latch 1) and
+   osmocom's call audio (`--call-device`, or its console's audio).
+2. **Live sound / real time**: osmocom's timers run on the wall clock,
+   so its timeouts (3 s without SAT, 20 s SAT lost, release guards) never
+   fire in a lockstep run; a real-time mode is also what speech needs.
+   PipeWire is enough, no `snd-aloop`. osmocom runs in real time on `-a
+   pipewire` (checked 2026-10-11: 4.91 s of audio in 5 s, no underruns).
+   Plan: two null sinks (`pactl load-module module-null-sink`), osmocom
+   targeted with `PIPEWIRE_NODE` or `pw-link`, a real-time mode in
+   nmtlink.py through `pw-cat`/`pw-record`. Get the null-sink node id
+   right, or the FFSK plays on the default output. Then check that a
+   call without SAT is dropped (negative test of the loop).
 3. **Identity password**: K digits are zero ("aaa" in osmocom); the MD59
    takes no password in `72#`. Where else could it come from?
 4. **Country key**: 55#/56# set the pair; the key is not found. Needed
    for `-Y FI,x` (country 8).
-5. **Live sound** (after calls work): PipeWire is enough, no
-   `snd-aloop`. osmocom runs in real time on `-a pipewire` (checked
-   2026-10-11: 4.91 s of audio in 5 s, no underruns). Plan: two null
-   sinks (`pactl load-module module-null-sink`), osmocom targeted with
-   `PIPEWIRE_NODE` or `pw-link`, a real-time mode in nmtlink.py through
-   `pw-cat`/`pw-record`; osmocom's headset audio (`--call-device`) on
-   PipeWire too. Get the null-sink node id right, or the FFSK plays on
-   the default output.
+5. **Separate calling and traffic channels** (`-k 1 -k 2` with `CC` and
+   `TC` types) and channel change during a call: the phone's traffic
+   channel search and the 0x839A/0x8300 number copy are untested there.
 6. **MD50 original** (`na0`/`na1`): 74S287 ID PROM format, same path.
 
 ### Working notes for the next session
 
 - Build osmocom once into a lasting directory (`build.sh ~/osmo`); the
   2026-10-11 builds were in a session scratchpad and are gone.
-- To call the phone from osmocom, its console needs keystrokes: `script`
-  passes its own stdin to the pty, so feed digits through a FIFO on
-  run-nmt.sh's stdin (not done yet). For dialling from the phone,
-  nmtlink.py needs a key script option (e.g. `--keys 18.0:0130,19.0:offhook`;
-  `Radio.type()`, `set_hook()`).
+- osmocom's console input is `console.fifo` on `script`'s stdin,
+  written by nmtlink.py (`--console`, set by run-nmt.sh); nmtlink must
+  open it before the wave FIFOs or osmocom never starts.
+- When the link's own times look shifted by seconds, look for queued
+  audio: TX slots left from before the link (fixed by `tx_take()` after
+  the warm boot) once delayed the phone's audio by 4.5 s.
 - Kill osmocom with `pkill -x nmt`; `pkill -f` patterns can match your own
   shell command.
 - RE method that worked: coverage diff of two scenarios
@@ -157,6 +164,26 @@ Symbols found so far: [nmt-md59.sym](nmt-md59.sym) (for
 - **Transmission**: the roaming seizure went out as two frames in about
   280 ms (TX_ON 13.57 s, TX_OFF 13.85 s in the test), LSB first per byte
   like reception; frame = 15 bit sync + frame sync + 140 coded bits.
+- **Cold start bug** (0x012B-0x0162): the RAM clear runs with X = rB and
+  then `scal r6,39AC` pushes r6 through rB, but 0x39AC returns with `sex
+  r2; sret r6`, which pops two bytes through r2: the stack (0x82FF down)
+  then sits at 0x8301. Harmless until dialling: 0x3154 copies the number
+  from 0x839A (count at 0x8393) to 0x8300 for the digit frames, and the
+  stack overwrites its first two digits (osmocom gets "DD..."). Only
+  after a cold start (RAM lost); a warm boot (0x011F: rE = 0 skips the
+  clear) keeps r2 at 0x82FF. A real phone has battery-backed RAM and
+  boots warm almost always; nmtlink.py does a cold boot, a power-off and
+  a warm boot before linking (`--cold` skips it).
+- **Digit frames** (0x0EB2): count at 0x835C, index at 0x835D into the
+  copy at 0x8300; even index sends 00, odd FF, then the digit three
+  times (ME59 manual's "00 999 / FF 888"). Two frames per digit.
+- **SAT**: analog only. AP1's FX316J separates the 4 kHz band from the
+  receiver audio and a gate switched by **latch 1 bit 2** (the manual's
+  "Ö", the ham sources' PHI) adds it to the modulator. The firmware
+  closes it when a call enters speech and briefly during the call
+  set-up; it does not detect SAT itself as far as seen. Latch 1 is
+  S (bit 3), Ö (bit 2), H (bit 1), TXB (bit 0), from the ME59 manual's
+  output table (rows = output number, columns bit 3..0).
 - **Calls**: besides SCAL r6, the RCA SCRT convention: `sep r4` followed
   by the 2-byte address (`cdp1802dis.py --scrt 4`), `sep r5` returns;
   arguments may follow inline (0x2FB7 takes one byte).
@@ -188,6 +215,9 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
   with a 3-digit password (K1K2K3). SIS authentication is optional. The
   phone must loop the SAT tone back (Goertzel detection around 4 kHz),
   and the compandor is switched in for speech.
+- SAT 1-4 at 3955/3965/3975/3985 Hz (`-S`, default 1), detected with a
+  Goertzel filter, 30 Hz bandwidth; 3 s to detect after connect, 20 s
+  lost before release; its console auto-answers calls from the phone.
 - FFSK: 1200 Hz = 1, 1800 Hz = 0, 1200 bit/s. A frame is 15 bit-sync
   bits, 11 frame-sync bits and 140 coded bits (64 data bits, 16 hex
   digits: N1N2N3 P ...). Coding (Hagelbarger) is done by the phone's
@@ -205,18 +235,18 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
   sees.
 - Levels: osmocom's FFSK peaks at about 0.5 of full scale; the phone's
   FFSK goes out at 0.5 too. No pre-/de-emphasis on either side.
+- SAT: the link band-passes osmocom's audio (3850-4100 Hz) and adds it to
+  the phone's TX audio while latch 1 bit 2 is set and the phone
+  transmits; osmocom reads it at 100% level and quality.
 - The emulator board gives the bits; audio is only in the host (ffsk.py
   demodulator: energy at 1200 vs 1800 Hz per bit, timing nudged by a
   quarter sample per bit).
 
 ## Open questions
 
-- What osmocom-analog needs on the traffic channel during a call (SAT
-  loop-back, its timeouts) and how the MD59 handles SAT.
+- osmocom's SAT timeouts (wall clock) are untested against the phone.
 - MAS7205: does it really return to hunt by itself after a frame (and
   after how many bits)? The firmware's 19-byte handling says so; the
   model uses 19 bytes. Whether HM is set after reset is assumed.
-- How the phone detects SAT and whether the firmware controls the SAT
-  loop-back (AP1 has "SAT filter, gain, mute" stages).
 - Word 3 and word 15 of the EEPROM; where the identity password comes
   from.
