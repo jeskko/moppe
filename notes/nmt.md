@@ -8,36 +8,43 @@ radios are in [md5x.md](md5x.md); the emulator side is
 
 ## Start here
 
-Done (2026-10-11): 93C06 EEPROM and programming module; the MD59 is
-programmed through its own LOCAL commands; bit-level modem receiver with
-an emulated base station signal (`Radio.air_channel/air_push`,
-`emu/python/nmtframe.py`). The MD59 **camps on a calling channel** and,
-on a combined calling/traffic channel of a new area, **sends a valid
-roaming updating seizure** (frame 11a: `001E812345600000`), then lights
-ROAM because nothing answers (`emu/tests/md5x/test_md59orig.py`).
+**Milestone (2026-10-11): the original MD59 firmware registers on
+osmocom-analog's NMT base station.** In the emulator, linked in step
+through two FIFOs (no sound card, no real time), it finds the combined
+calling/traffic channel, sends a roaming seizure, answers the identity
+request and gets "Roaming updating confirmation"; afterwards SERV is lit
+and ROAM is not. Reproduce:
+
+    emu/tools/osmocom-analog/build.sh ~/osmo          # once; prints the nmt binary
+    cd /tmp && ~/src/moppe/emu/tools/osmocom-analog/run-nmt.sh \
+        ~/osmo/osmocom-analog/src/nmt/nmt \
+        ~/src/moppe/reference/oh5nxo/mods/Mx5x/orig/MD59SB.raw.orig 25 \
+        --eeprom 8123,456F,1234,0,111A,26FF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,14DC
+
+(the EEPROM image is the one programmed in LOCAL: number 8 123456, lock
+code 1234). Pieces: `emu/python/nmtframe.py` (frames, Hagelbarger),
+`ffsk.py` (FFSK modem), `nmtlink.py` (the link),
+`tools/osmocom-analog/wave-fifo-lockstep.patch` (osmocom's wave reader
+waits for data and reads FIFOs without a 1 s delay; GPL).
+
 Next, in order:
 
-1. **FFSK audio both ways**: TX bytes → bits (LSB first) → FFSK audio
-   (with the phone's TX timing: the modem's TFLAG pacing, TX_ON/OFF);
-   RX audio → our own FFSK demodulator → `air_push`. Check against
-   osmocom-analog offline first: its `--write-tx-wave` idle signal into
-   the emulator, and the phone's seizure as a wave into
-   `--read-rx-wave`.
-2. **Live link**: ALSA loopback (`snd-aloop`) both ways, osmocom with
-   `-k 1 -Y DK,1` (traffic area 51; the phone's country is 5 after a
-   cold start, see below), emulator paced to the audio clock. Expect
-   "Received roaming seizure", then an identity request.
-3. **Identity password**: the seizure carries K = 000; `72#` takes no
-   password. osmocom accepts any password, so this only matters for
-   realism.
-4. **SAT** (≈4 kHz) on the traffic channel: find how the firmware sees it
-   and loop it back as AP1 does.
-5. **Country selection**: 55#/56# in LOCAL set the country key pair
-   (DK/N, FI/S); the key itself is not found yet (no single handset key
-   changes 0x83F4). Needed for `-Y FI,x`.
-
-Estimate from the start (2026-10-11): 10–20 sessions in all; the modem
-internals (no datasheet) and the raw 1806 code are the main risks.
+1. **Calls**: dial from the handset (number, then off-hook) and call the
+   phone from osmocom (its console takes the 7-digit number; through
+   `script` it needs input on the pty). Expect the traffic channel to
+   need **SAT**: find how the firmware sees it (AP1 has a SAT filter
+   and a mute stage; maybe a status bit or the GPIN1 timing again) and
+   loop it back in the link (osmocom detects it with a Goertzel filter
+   at ~4 kHz and drops the call when it is missing).
+2. **Speech audio** both ways once a call holds (compandor: osmocom
+   switches its own; the phone's is analog hardware we don't model).
+3. **Identity password**: K digits are zero ("aaa" in osmocom); the MD59
+   takes no password in `72#`. Where else could it come from?
+4. **Country key**: 55#/56# set the pair; the key is not found. Needed
+   for `-Y FI,x` (country 8).
+5. **Live sound**: an ALSA loopback (`snd-aloop`, needs root to load)
+   would let osmocom run in real time with the emulator paced to it.
+6. **MD50 original** (`na0`/`na1`): 74S287 ID PROM format, same path.
 
 ## ROM images
 
@@ -154,8 +161,26 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
   digits: N1N2N3 P ...). Coding (Hagelbarger) is done by the phone's
   firmware, not the modem (ME59 manual, signalling chapter).
 
+## Link to osmocom-analog (how it works)
+
+- osmocom runs with `-a null` (ALSA null device, no pacing) and
+  `--write-tx-wave`/`--read-rx-wave` on two FIFOs; it needs a terminal
+  for its console (`script -qec`, else it crashes in window-size code).
+- It opens the TX recording first, then the RX playback (and reads its
+  header at once); its TX stream starts with a 44-byte placeholder
+  header of zeros. It reads RX in 50 ms chunks; 60 ms of prefill in the
+  phone's audio is enough, and that is the extra delay the base station
+  sees.
+- Levels: osmocom's FFSK peaks at about 0.5 of full scale; the phone's
+  FFSK goes out at 0.5 too. No pre-/de-emphasis on either side.
+- The emulator board gives the bits; audio is only in the host (ffsk.py
+  demodulator: energy at 1200 vs 1800 Hz per bit, timing nudged by a
+  quarter sample per bit).
+
 ## Open questions
 
+- What osmocom-analog needs on the traffic channel during a call (SAT
+  loop-back, its timeouts) and how the MD59 handles SAT.
 - MAS7205: does it really return to hunt by itself after a frame (and
   after how many bits)? The firmware's 19-byte handling says so; the
   model uses 19 bytes. Whether HM is set after reset is assumed.

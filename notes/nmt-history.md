@@ -54,3 +54,21 @@
 - The changed status register (HM from reset) alters what mx5x and OH1E
   store in RAM (they keep the status byte) but not their events or
   display; checked with digests with and without RAM.
+- Audio link. osmocom-analog built into a scratch prefix (libosmocore
+  and libosmo-cc from shallow clones need their pkg-config version set by
+  hand; it needs CPPFLAGS for the prefix). With `-a null` it free-runs
+  (376 s of audio in 8 s). Its idle signal decoded with our FFSK
+  demodulator after a rewrite of the block handling: all frames
+  201451EB00028000 (channel 1 with MS power 1).
+- Pacing: osmocom's wave reader pads with zeros, so a FIFO did not pace
+  it. Patched it to wait; then it hung below 1 s of prefill because its
+  playback thread fread()s the whole free second of its ring buffer.
+  With read() and unbuffered streams 60 ms works.
+- Pipe opening order deadlocked once (osmocom opens TX first); its TX
+  stream starts with a zero placeholder header. Two `pkill -f` patterns
+  matched my own shell command; use `pkill -x nmt`.
+- TX side: the modem got a real holding/shift register on the bit grid
+  (TFLAG when the holding register is loaded) and a slot stream. Ham
+  firmware results bit-identical, RAM included.
+- First closed-loop run: roaming update complete. osmocom shows the
+  password as "aaa" (nibble 0; NMT codes digit 0 as 0xA).
