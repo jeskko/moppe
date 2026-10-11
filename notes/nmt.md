@@ -13,10 +13,14 @@ the MD59 is programmed through its own LOCAL commands and scans calling
 channels in NMT mode (`emu/tests/md5x/test_md59orig.py`). Next, in order:
 
 1. **Modem at bit level** (MAS7205): today the board model passes whole
-   bytes. Find in the MD59 code how it uses hunt mode (SHM/CHM, HM), the
-   receive/transmit interrupts and the FFSK/GPIN status bits while
-   scanning and on a frame, then model FFSK audio in and out (1200 Hz =
-   1, 1800 Hz = 0, 1200 bit/s), bit sync and frame sync (11100010010).
+   bytes. The scan is understood (below): it stops on a channel with SQ
+   and FFSK-band audio and sets hunt mode (control 0x15). Next: the RX
+   interrupt path (handler around 0x4C22-0x4D2A; status at 0x4C22,
+   control at 0x4D0F) and how many bytes make a frame (140 coded bits).
+   Feed a coded idle frame (calling channel indication, P = 12) at byte
+   level first; this needs an NMT frame encoder (Hagelbarger code) of our
+   own. Then model FFSK audio in and out (1200 Hz = 1, 1800 Hz = 0,
+   1200 bit/s), bit sync and frame sync (11100010010).
    Use the coverage/I/O log (`Radio.coverage()`, `iolog()`) and
    `emu/python/cdp1802dis.py` with `nmt-md59.sym`.
 2. **What makes it stop on a channel**: SQ (GPIN2), FFSK detect, RSSI?
@@ -79,6 +83,21 @@ Symbols found so far: [nmt-md59.sym](nmt-md59.sym) (for
 - **NMT mode, programmed**: about 5 s after power-on it scans channels at
   about 75 synth loads per second, across div 19377-19548 so far
   (channels 2-173).
+- **Calling-channel scan** (0x0355-0x03C5, next channel at 0x06D9 /
+  0x325A): per channel it writes modem control 0x04 (CINTE), loads the
+  synth, sets latch 7 bit 2 (AT2?) and latch 3 for the dwell, calls the
+  delay 0x2FB7 (arg 0x0C), reads the status once: **GPIN2 (0x80, SQ
+  carrier detect) clear → next channel**. With SQ it calls 0x31C5:
+  interrupts off, 13 times it times the gap between GPIN1 edges (clipped
+  RX audio) in a loop of about 39 µs per pass and counts the gaps of 5-12
+  passes (about 1.06-2.56 kHz, the FFSK band); **fewer than 9 of 13 →
+  next channel**. Otherwise control 0x15 (SHM hunt mode, RINTE, CINTE)
+  and it waits about 300 ms for a frame before going on. Measured in the
+  emulator: SQ alone slows the scan to about 46 channels/s; SQ plus a
+  1200 Hz GPIN1 tone holds each channel about 300 ms.
+- **Calls**: besides SCAL r6, the RCA SCRT convention: `sep r4` followed
+  by the 2-byte address (`cdp1802dis.py --scrt 4`), `sep r5` returns;
+  arguments may follow inline (0x2FB7 takes one byte).
 - **Synth**: div = N·80 + A with a 25 kHz reference; RX LO = channel
   frequency + 21.4 MHz, so channel n (463.000 + (n-1)·0.025 MHz) is div
   19375 + n. TX = VCO − 31.4 MHz (the original 31.401 MHz offset crystal,

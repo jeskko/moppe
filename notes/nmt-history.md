@@ -29,3 +29,7 @@
 - Bit-identity check of the change: the six ham firmware builds on the
   old and new libmd5x.so, RAM/CPU/events/LCD digests over a scripted
   session, identical. (emuoracle.py covers only libr58, untouched.)
+- Scan logic from an I/O log of one second of scanning: one status read
+  per channel (SQ), then with SQ forced open a GPIN1 timing loop, then
+  hunt mode once a 1200 Hz tone was supplied. The `sep r4` + inline
+  address calls (SCRT) first looked like garbage in the listing.

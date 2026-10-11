@@ -11,3 +11,9 @@
 3F16 local_72        ; 72#: number entry, needs programming rights
 4173 pm_read         ; programming module: CS3, inline count, nibbles into 8024
 4793 local_error     ; show "Error rB" and return to local_loop
+0355 scan_step       ; calling-channel scan: SQ (GPIN2) test after tuning
+06D9 scan_next       ; next channel
+2FB7 delay           ; SCRT call, inline count byte
+31C5 ffsk_check      ; times 13 GPIN1 half periods; rB = gaps in the FFSK band
+3254 hunt_on         ; control 0x15: SHM, CINTE, RINTE
+325A scan_ctrl       ; control 0x04 (CINTE only)
