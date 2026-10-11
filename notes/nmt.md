@@ -8,33 +8,33 @@ radios are in [md5x.md](md5x.md); the emulator side is
 
 ## Start here
 
-Done (2026-10-11): 93C06 EEPROM and the programming module are modelled,
-the MD59 is programmed through its own LOCAL commands and scans calling
-channels in NMT mode (`emu/tests/md5x/test_md59orig.py`). Next, in order:
+Done (2026-10-11): 93C06 EEPROM and programming module; the MD59 is
+programmed through its own LOCAL commands; bit-level modem receiver with
+an emulated base station signal (`Radio.air_channel/air_push`,
+`emu/python/nmtframe.py`). The MD59 **camps on a calling channel** and,
+on a combined calling/traffic channel of a new area, **sends a valid
+roaming updating seizure** (frame 11a: `001E812345600000`), then lights
+ROAM because nothing answers (`emu/tests/md5x/test_md59orig.py`).
+Next, in order:
 
-1. **Modem at bit level** (MAS7205): today the board model passes whole
-   bytes. The scan is understood (below): it stops on a channel with SQ
-   and FFSK-band audio and sets hunt mode (control 0x15). Next: the RX
-   interrupt path (handler around 0x4C22-0x4D2A; status at 0x4C22,
-   control at 0x4D0F) and how many bytes make a frame (140 coded bits).
-   Feed a coded idle frame (calling channel indication, P = 12) at byte
-   level first; this needs an NMT frame encoder (Hagelbarger code) of our
-   own. Then model FFSK audio in and out (1200 Hz = 1, 1800 Hz = 0,
-   1200 bit/s), bit sync and frame sync (11100010010).
-   Use the coverage/I/O log (`Radio.coverage()`, `iolog()`) and
-   `emu/python/cdp1802dis.py` with `nmt-md59.sym`.
-2. **What makes it stop on a channel**: SQ (GPIN2), FFSK detect, RSSI?
-   Squelch and RX audio have to depend on the tuned channel
-   (div = 19375 + channel).
-3. **Audio link to osmocom-analog**: record its idle signal offline with
-   `--write-tx-wave` and feed it to the emulator first; live later over an
-   ALSA loopback device (`snd-aloop`) with the emulator paced to the
-   audio clock.
-4. **SAT** (≈4 kHz supervisory tone): find how the firmware sees it, and
-   loop it back as the audio board AP1 does.
-5. **Identity password**: the MD59's `72#` takes no password (the 8th
-   digit is "Error 12"), but the network asks for K1K2K3. Find what the
-   firmware sends.
+1. **FFSK audio both ways**: TX bytes → bits (LSB first) → FFSK audio
+   (with the phone's TX timing: the modem's TFLAG pacing, TX_ON/OFF);
+   RX audio → our own FFSK demodulator → `air_push`. Check against
+   osmocom-analog offline first: its `--write-tx-wave` idle signal into
+   the emulator, and the phone's seizure as a wave into
+   `--read-rx-wave`.
+2. **Live link**: ALSA loopback (`snd-aloop`) both ways, osmocom with
+   `-k 1 -Y DK,1` (traffic area 51; the phone's country is 5 after a
+   cold start, see below), emulator paced to the audio clock. Expect
+   "Received roaming seizure", then an identity request.
+3. **Identity password**: the seizure carries K = 000; `72#` takes no
+   password. osmocom accepts any password, so this only matters for
+   realism.
+4. **SAT** (≈4 kHz) on the traffic channel: find how the firmware sees it
+   and loop it back as AP1 does.
+5. **Country selection**: 55#/56# in LOCAL set the country key pair
+   (DK/N, FI/S); the key itself is not found yet (no single handset key
+   changes 0x83F4). Needed for `-Y FI,x`.
 
 Estimate from the start (2026-10-11): 10–20 sessions in all; the modem
 internals (no datasheet) and the raw 1806 code are the main risks.
@@ -95,6 +95,29 @@ Symbols found so far: [nmt-md59.sym](nmt-md59.sym) (for
   and it waits about 300 ms for a frame before going on. Measured in the
   emulator: SQ alone slows the scan to about 46 channels/s; SQ plus a
   1200 Hz GPIN1 tone holds each channel about 300 ms.
+- **Frame reception**: after the frame sync the RX interrupt (0x4C97)
+  stores bytes at 0x8380 (pointer 0x833B): 0x80-0x90 whole, 0x91 only
+  its high nibble (ORed with 0x50), the 19th byte is read and dropped and
+  the pointer goes back to 0x80; the chip must return to hunt mode by
+  itself. The bit-serial Hagelbarger decoder (0x0BF3-0x0CAC, counter r8)
+  takes each byte **LSB first** (so the modem puts the first bit in
+  bit 0), checks after 12 bits that the flush data bits are zero (else
+  hunt again, 0x0CE1), and writes the 16 digits to 0x8360-0x836F.
+- **Frame check** (0x0D08): channel digits against 0x83F0-F2 (the tuned
+  channel), traffic area Y1 Y2 against **0x83F4 (country) / 0x83F5
+  (area)**, digits 6-12 against 0x83F6-FC (own Z X1..X6, for paging);
+  flags in rD.1 (0x08 channel, 0x80 country, 0x40 area, 0x10 own
+  number), P to rB.1. The scan takes a channel only with channel and
+  country matching (0x0439: rD & 0x88); then 0x0463. A different area is
+  taken after two scan rounds (round counter rE.1 high nibble ≥ 2,
+  0x065A), and the phone then looks for a free traffic channel for the
+  roaming update; with a combined CC/TC (P = 4) it seizes at once.
+- **Cold start** (0x0167-0x018E) sets country 5, area 0 at 0x83F4/F5
+  (5 = Denmark on NMT-450). After a failed update ROAM lights and the
+  phone stays on the channel with SERV.
+- **Transmission**: the roaming seizure went out as two frames in about
+  280 ms (TX_ON 13.57 s, TX_OFF 13.85 s in the test), LSB first per byte
+  like reception; frame = 15 bit sync + frame sync + 140 coded bits.
 - **Calls**: besides SCAL r6, the RCA SCRT convention: `sep r4` followed
   by the 2-byte address (`cdp1802dis.py --scrt 4`), `sep r5` returns;
   arguments may follow inline (0x2FB7 takes one byte).
@@ -133,8 +156,9 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
 
 ## Open questions
 
-- MAS7205 behaviour at bit level: hunt mode, frame sync detection, what
-  RFLAG means during a frame (every 8 bits, per the PE2A text).
+- MAS7205: does it really return to hunt by itself after a frame (and
+  after how many bits)? The firmware's 19-byte handling says so; the
+  model uses 19 bytes. Whether HM is set after reset is assumed.
 - How the phone detects SAT and whether the firmware controls the SAT
   loop-back (AP1 has "SAT filter, gain, mute" stages).
 - Word 3 and word 15 of the EEPROM; where the identity password comes

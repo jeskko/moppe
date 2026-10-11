@@ -17,3 +17,15 @@
 31C5 ffsk_check      ; times 13 GPIN1 half periods; rB = gaps in the FFSK band
 3254 hunt_on         ; control 0x15: SHM, CINTE, RINTE
 325A scan_ctrl       ; control 0x04 (CINTE only)
+0BF3 hagel_bit       ; Hagelbarger decoder, one coded bit per pass (LSB first from 837E)
+0CE1 rx_rehunt       ; bad start of frame: hunt mode again
+0D08 frame_check     ; decoded digits 8360.. vs 83F0.. (channel, country/area, own number)
+03F8 scan_decide     ; after a frame: accept (0x88 flags) or next channel
+0463 cc_accept       ; channel and country match
+0640 area_new        ; area differs: take it after two scan rounds
+0662 area_take       ; accept the new area, go for the roaming update
+4C0F isr             ; modem interrupt: status to 8339, ctrl shadow 833A
+4C48 isr_tx          ; TX byte from 83(1D)
+4C97 isr_rx          ; RX byte to 8380+ (pointer 833B)
+4CF5 isr_timer       ; 100 Hz tick
+0167 cold_init       ; cold start: country 5 area 0 at 83F4/F5

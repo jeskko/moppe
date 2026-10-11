@@ -33,3 +33,24 @@
   per channel (SQ), then with SQ forced open a GPIN1 timing loop, then
   hunt mode once a 1200 Hz tone was supplied. The `sep r4` + inline
   address calls (SCRT) first looked like garbage in the listing.
+- Modem receiver at bit level. First runs: a stale byte from before hunt
+  mode (fixed by hunting from reset, SHM dropping a pending byte), then
+  the decoder rejected AA AA: its bytes are consumed LSB first, so the
+  chip puts the first bit in bit 0. Then only the first frame after SHM
+  decoded: the firmware reads 19 bytes per frame without setting SHM, so
+  the chip goes back to hunting itself.
+- Frames decoded but the phone moved on: it wants the country digit of
+  the area to match 0x83F4 (cold-start 5) and the area to match the last
+  one. Area 50 was taken at once. Area 81 never (other country); the
+  ME59 manual's network chapter explains both rules and the "two scan
+  rounds" before a new area is taken. Area 51 was taken after two rounds,
+  but the roaming update needs a traffic channel; with the combined
+  CC/TC frame (P = 4, osmocom's default) the phone sent 11a seizures.
+- Searching all handset keys (labelled and raw codes 0-63) for the
+  country key found nothing; left open.
+- Our Hagelbarger encoder was checked against osmocom's C code (built in
+  the scratchpad only) on 300 random frames; the phone's own seizure
+  re-encodes bit-exactly.
+- The changed status register (HM from reset) alters what mx5x and OH1E
+  store in RAM (they keep the status byte) but not their events or
+  display; checked with digests with and without RAM.
