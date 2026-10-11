@@ -100,6 +100,25 @@ were read from the images, so pin-level details are a best reading.
 - **Power:** OFF1 rising edge cuts the supply; RAM has lithium backup.
 - **PE1A vs PE2 vs PE2A:** PE1A has one 28-pin RAM with an 8k/2k jumper (LK4); PE2 and PE2A have 2 x 1Kx4. PE2 and PE2A differ only in the reset / RAM-protect circuit (PE2: 6.2 V zener, 4013; PE2A: 7.5 V zener, BCW32s, 4093).
 
+## osmocom-analog NMT (for running the original firmware)
+
+Docs at http://osmocom-analog.eversberg.eu/docs/nmt.html (HTTP only; HTTPS
+is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-analog
+(checked at 0c72677, 2025-12-06; GPL, so we don't copy code from it).
+- Base station plus MTX only, with no mobile side. NMT-450 is the default
+  and NMT-900 is also supported. `-Y FI,1` selects Finland, traffic areas
+  81..89. Channel 1 is 463.000 MHz down and 453.000 MHz up.
+- Audio goes through ALSA (`-a hw:X,Y`, `-s` sample rate) or an SDR
+  (SoapySDR/UHD). `--read-rx-wave`, `--write-tx-wave` and the other wave
+  options allow offline runs, and `-l 1` gives an internal loopback.
+- What it expects from the phone: a roaming seizure, then an identity
+  with a 3-digit password (K1K2K3, from the ID memory). SIS
+  authentication is optional. The phone must loop the SAT tone back
+  (Goertzel detection around 4 kHz), and the compandor is switched in
+  for speech.
+- FFSK: 1200 Hz = 1, 1800 Hz = 0, 1200 bit/s. A frame is 15 bit-sync
+  bits, 11 frame-sync bits and 140 coded bits (64 data bits).
+
 ## Related: Talkman 520/620 (TMF-1 / TMN-1)
 
 uPD7810-based, MBUS handsets; see [tmx1.md](tmx1.md).
