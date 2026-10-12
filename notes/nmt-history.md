@@ -183,3 +183,13 @@
   wrongly taken as the ME59's ES (it is AT1) and is dropped.
 - Calls both ways in lockstep and in real time (hold music, microphone
   tone on private sinks, same levels as the MD59 with -C 0).
+
+## 2026-10-12: wrap-up
+
+- Scratchpad tools saved to the emulator repo: `tools/md5x/digest.py`
+  (the ham-build digest used for every board change, 9bd64d479997e308),
+  `tools/osmocom-analog/soundtest.sh` (the private-sink harness behind
+  the speech, ringback and MD50 checks, now with the speaker safety
+  rules built in), `tones.py`, `tuidrive.py`. One-off debug wrappers
+  (watchpoints in a live link, per-block gate traces, the uplink tap)
+  are described in nmt.md's RE method instead.

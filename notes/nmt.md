@@ -1,8 +1,8 @@
 # Original Talkman firmware on an emulated NMT network
 
 Goal: run the original Nokia NMT-450 firmware of the Mobira Talkman MD59
-(and later the MD50) in moppe-emu against osmocom-analog's NMT base
-station, as far as registering and making a call. Hardware facts of the
+and MD50 in moppe-emu against osmocom-analog's NMT base station, as far as
+registering and making calls (both reached, with speech). Hardware facts of the
 radios are in [md5x.md](md5x.md); the emulator side is
 `emu/notes/md5x.md`. Narrative: [nmt-history.md](nmt-history.md).
 
@@ -16,7 +16,8 @@ sound devices on both ends: the phone's earpiece/loudspeaker and
 microphone, the network's speaker/microphone (osmocom's call audio) or
 music on hold from a file, and in `md5xtui.py`. Checked on private
 PipeWire null sinks (tones each way at the calibrated levels; osmocom's
-own wall-clock timeouts now run and did catch two bugs).
+own wall-clock timeouts now run and did catch two bugs). The MD50
+original works the same way (see "MD50" below for its options).
 
     emu/tools/osmocom-analog/build.sh ~/src/osmo          # once; prints the nmt binary
     # lockstep, scripted (fast, no sound):
@@ -52,8 +53,12 @@ exchange does in-band; calls to the phone connect at once.
 Pieces: `emu/python/nmtframe.py` (frames, Hagelbarger), `ffsk.py`
 (FFSK modem), `nmtlink.py` (osmocom in a pty, the link, handset and
 console scripts, SAT loop, audio paths, compandor, sound devices, hold
-music), `md5xtui.py` (`Net` class), `tools/osmocom-analog/` (build,
-run-nmt.sh wrapper, `wave-fifo-lockstep.patch`; GPL).
+music, MD50 image), `md5xtui.py` (`Net` class),
+`emu/tools/osmocom-analog/`: `build.sh`, `run-nmt.sh` (lockstep
+wrapper), `soundtest.sh` (real time with sound on private PipeWire
+sinks: 700 Hz into the phone's microphone, records ear.raw and net.raw),
+`tones.py` (tone levels per second in those), `tuidrive.py` (drives
+md5xtui in a pty with a key timeline), `wave-fifo-lockstep.patch` (GPL).
 
 Next, in order:
 
@@ -70,13 +75,16 @@ Next, in order:
 5. **Separate calling and traffic channels** (`-k 1 -k 2` with `CC` and
    `TC` types) and channel change during a call: the phone's traffic
    channel search and the 0x839A/0x8300 number copy are untested there.
-6. **MD50 original**: works (see MD50 below). Open: the other changes
-   in the na1 dump (checksum still 0x2D off).
+6. **MD50**: the other changes in the na1 dump (checksum still 0x2D
+   off after the one correction); its 4-digit PROM code and option
+   flags (lock code?) untested.
 
 ### Working notes for the next session
 
 - osmocom is built in `~/src/osmo` (`build.sh ~/src/osmo`).
-- Test sound on private sinks, never the default output: `pactl
+- Test sound with `emu/tools/osmocom-analog/soundtest.sh` (it does all
+  of the following and cleans up); by hand, private sinks only, never
+  the default output: `pactl
   load-module module-null-sink sink_name=X channel_map=mono`, plus
   `module-remap-source master=X.monitor source_name=X_src` and `pactl
   set-source-mute X_src 0` (it comes up muted) to record it. Players into
@@ -96,17 +104,21 @@ Next, in order:
 - RE method that worked: coverage diff of two scenarios
   (`Radio.coverage(clear=True)`), `iolog()` for port/flag access with PCs,
   breakpoints + `trace(4096)` collapsed into runs, then
-  `emu/python/cdp1802dis.py ROM --cov F --scrt 4 --syms notes/nmt-md59.sym`.
-  Add each understood routine to `nmt-md59.sym`.
+  `emu/python/cdp1802dis.py ROM --cov F --scrt 4 --syms notes/nmt-md59.sym`
+  (`--1802` for the MD50). Add each understood routine to the .sym file.
+  During a live link: wrap `Radio.run` so it loops over watchpoint stops
+  (log PC and RAM), or patch `Link.phone_audio` to print per-block gate
+  and level traces. MD50 vs MD59: find shared routines by 8-10 byte
+  patterns of one ROM in the other (branch bytes differ, the rest not).
 - The ME59 service manual OCR
   (`reference/md5x/huolto-ohjeet/ME59NR_Huolto-ohje.ocr.txt`) has the NMT
   procedures (network chapter around lines 1000-1500, LOCAL commands
   around 2780-3660); the MD59 firmware follows it closely.
-- Tests: `make -C emu test-md5x` (24, of which `test_md59orig.py` and
-  `test_nmt_audio.py` use the original ROM). After a board change, check
-  the six ham builds for identical behaviour (old vs new libmd5x.so,
-  digests of RAM/CPU/events/LCD over a scripted session; see
-  nmt-history.md).
+- Tests: `make -C emu test-md5x` (31; `test_md59orig.py` and parts of
+  `test_nmt_audio.py` use the original ROMs and skip without them).
+  After a board change, `emu/tools/md5x/digest.py` on the old and the new
+  libmd5x.so (six ham builds, RAM/CPU/events/LCD/latches; ALL
+  9bd64d479997e308 on 2026-10-12).
 
 ## ROM images
 
@@ -260,6 +272,7 @@ frame decoder, FFSK check, scan control, ISR).
   on AP1: nmtlink adds osmocom `-C 0` and keeps the link linear.
 - The phone skips the combined CC/TC for its first scan rounds when
   calling out (12 s from off-hook to seizure with one channel).
+
 ## osmocom-analog NMT
 
 Docs at http://osmocom-analog.eversberg.eu/docs/nmt.html (HTTP only;
@@ -319,8 +332,9 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
 - Levels: osmocom's FFSK peaks at about 0.5 of full scale; the phone's
   FFSK goes out at 0.5 too. No pre-/de-emphasis on either side.
 - SAT: the link band-passes osmocom's audio (3850-4100 Hz) and adds it to
-  the phone's TX audio while latch 1 bit 2 is set and the phone
-  transmits; osmocom reads it at 100% level and quality.
+  the phone's TX audio while the SAT gate is on (`nmtlink.GATES`, per
+  model) and the phone transmits; osmocom reads it at 100% level and
+  quality.
 - The emulator board gives the bits; audio is only in the host (ffsk.py
   demodulator: energy at 1200 vs 1800 Hz per bit, timing nudged by a
   quarter sample per bit).
@@ -333,3 +347,4 @@ HTTPS is refused). Source: gitea.osmocom.org/cellular-infrastructure/osmocom-ana
   model uses 19 bytes. Whether HM is set after reset is assumed.
 - Word 3 and word 15 of the EEPROM; where the identity password comes
   from.
+- What else differs in the MD50's na1 dump (0x2D of its checksum).
