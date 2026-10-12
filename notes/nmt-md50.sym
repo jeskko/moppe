@@ -6,7 +6,7 @@
 014A boot_resume     ; rE = 0, EF3 and latch-5 bit 3 shadow: resume path (MD59 01C3)
 01B0 boot_normal     ; normal start (MD59 0245)
 0201 boot_checks     ; rom_check, then 5495; nonzero rB = error (MD59 02B6)
-0246 boot_mode       ; 8338 bit 1 (never read: 4E58 is br) -> 58E8
+0246 boot_mode       ; 8338 bit 1 = LOCAL* (0 = local: 58E8); the dump never reads it (4E58)
 0A67 hagel_bit       ; = MD59 0BF3
 0B61 frame_check     ; = MD59 0D08
 4898 delay           ; = MD59 2FB7
@@ -14,8 +14,9 @@
 4B1C hunt_on         ; = MD59 3254
 4B22 scan_ctrl       ; = MD59 325A
 4CB3 prom_read       ; ID PROM: last page with nibble 0 != 0 -> 83F6-FC, 83D0-D9
-4E1E inputs          ; 4021 into 8338 (DA, PW, RF OFF, HK, VC, PC, -, POR); bit 1 skipped
-5200 idle_wait       ; idle: wait for rD event bits E0 (sep rF scheduler)
+4E1E inputs          ; 4021 into 8338 (DA, PW, RF OFF, HK, VC, PC, LOCAL*, POR); 4E58 br in the dump, b3 originally
+5200 local_wait      ; LOCAL mode: wait for rD events from the key-code parser
+1591 local_cmd80     ; key codes in the dial buffer -> rD bit 7 (also 15CB bit 6, 1805 bit 5)
 56BE rom_check       ; sums 0000-1FFF / 4000-5EFF vs 5FF0-F5: rB 4 / 5
-58E8 boot_idle       ; 8338 bit 7 (DA) -> else idle_wait
+58E8 boot_local      ; LOCAL mode start
 5A0D isr             ; = MD59 4C0F

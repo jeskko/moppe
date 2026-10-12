@@ -170,3 +170,16 @@
   own shell again.
 - With the sum patched it passes both checks and still idles; 0x8338 is
   the 4021 byte with bit 1 never read. Stopped at the idle event loop.
+
+## 2026-10-12: MD50 works
+
+- The idle loop 0x5200 waits for rD events set only by the key-command
+  parser in LOCAL mode; LOCAL* comes from 0x8338 bit 1, which the input
+  reader never reads (`br` at 0x4E58). With `b3` restored and the sum
+  fixed, the MD50 scans 180 channels (dividers 18176-18355).
+- Registration on osmocom at once with CH1_DIV 18176; the link's gate
+  log showed SAT and microphone "on" at idle: the MD50's NPHI/NMIC are
+  active low (ham defines). Gates per model; the MD59's latch 3 bit 2 was
+  wrongly taken as the ME59's ES (it is AT1) and is dropped.
+- Calls both ways in lockstep and in real time (hold music, microphone
+  tone on private sinks, same levels as the MD59 with -C 0).

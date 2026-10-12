@@ -70,9 +70,8 @@ Next, in order:
 5. **Separate calling and traffic channels** (`-k 1 -k 2` with `CC` and
    `TC` types) and channel change during a call: the phone's traffic
    channel search and the 0x839A/0x8300 number copy are untested there.
-6. **MD50 original** (`na0`/`na1`): PROM format and boot checks
-   found (see MD50 below); it waits in its idle loop instead of
-   scanning. The na1 dump fails its own checksum.
+6. **MD50 original**: works (see MD50 below). Open: the other changes
+   in the na1 dump (checksum still 0x2D off).
 
 ### Working notes for the next session
 
@@ -218,10 +217,31 @@ Symbols found so far: [nmt-md59.sym](nmt-md59.sym) (for
 
 ## MD50 (original firmware)
 
+**Works (2026-10-12)**: registers, calls both ways (lockstep and real time
+with sound), SAT, release from either end, like the MD59:
+
+    run-nmt.sh NMT .../orig/na0+.../orig/na1 60 --model MD50 \
+        --prom '8123456 1234 00000' --keys 26:0123456,30:offhook,50:onhook
+    md5xtui.py --rom .../orig/na0+.../orig/na1 --model MD50 --cu CU53 \
+        --prom '8123456 1234 00000' --nmt ... (as the MD59)
+
 Symbols: [nmt-md50.sym](nmt-md50.sym). CDP1802 code (no 1806 opcodes),
 much of it shared with the MD59 (routines found by byte pattern: the
 frame decoder, FFSK check, scan control, ISR).
 
+- **The dump is patched; corrected on load.** `nmtlink.rom_image` builds
+  the image (na0 at 0000, na1 at 4000, each mirrored) in a temporary
+  file, never touching the dumps:
+  - 0x4E58 `br` (0x30) back to `b3` (0x36): the 4021 read of LOCAL*
+    (0x8338 bit 1). With `br` the bit is always 0 = LOCAL mode, so the
+    phone never scans and its key parser accepts service codes (rD
+    event bits from `ddd#` / `*..` codes at 0x1591/0x15CB/0x1805).
+    Probably OH5NXO's, for service-mode use.
+  - The ROM test (0x56BE) sums 0000-1FFF and 4000-5EFF against
+    5FF0-F2 / 5FF3-F5 (error 4 / 5, error 5 skips the scan). na0 passes;
+    na1 was 0x33 short, still 0x2D with the `b3`: there are more changes
+    than this one (not found; OH5NXO's 2012 disassembly `foo1` has the
+    same bytes). The stored sum is set to the actual one.
 - **ID PROM** (74S287, 256 x 4, one-time programmable): 16 pages of 16
   nibbles; A0-A3 from the bus, A4-A6 from latch 7 bits 1-3 and A7 from
   latch 6 bit 1 (latch 6 bit 2 powers it). `prom_read` (0x4CB3) takes the
@@ -230,26 +250,16 @@ frame decoder, FFSK check, scan control, ISR).
   7-15 and 0 again (A0-A3 wrap) to 0x83D0-D9, 0 stored as 0xA. 0x83D0-D3
   is a 4-digit code compared with and copied to the dial buffer (the
   lock code, probably), D4/D5 bit 0 option flags. rE = digits that
-  differ from RAM. The emulator: `Radio.prom(nibbles)` (blank = 0);
-  without it the socket reads 0xFF (OH1E's DAC socket, ham builds).
-- **ROM test** (0x56BE): 24-bit sums of 0000-1FFF and 4000-5EFF against
-  5FF0-F2 / 5FF3-F5 (error 4 / 5). na0 passes; **na1 is 0x33 short**
-  (sum 0x139D1D, stored 0x139D50): the dump differs from what was
-  shipped (a misread or a patch; OH5NXO's 2012 disassembly `foo1` has the
-  same bytes; no single suspect byte found). Error 5 skips the scan.
-  With the stored sum patched in the loaded image (not the file) both
-  checks pass.
-- **4021 inputs** (0x4E1E) to 0x8338 like the MD59's, but the bit 1
-  read is a `br` (0x4E58), so bit 1 is always 0 and the boot goes to
-  0x58E8 and the idle event loop 0x5200. (A `br` where the pattern has
-  `b3` may be a patch: 0x36 -> 0x30 is 6 of the 0x33.)
-- **Where it stops** (2026-10-12): with a PROM and the sum patched, the
-  phone boots, takes keys (digits on the CU53 display, E toggles HF),
-  loads the synth once (N=228 A=25, div 18265) and waits in 0x5200 for
-  rD event bits (E0) that never come; no calling-channel scan. Next:
-  what sets those bits (the scheduler entered by `sep rF`, MD59
-  0x1204) and what starts the scan in the MD59 (its 02FE path), then
-  the MD50 synth formula for its channel (div 18265 at power-on).
+  differ from RAM. `Radio.prom(nibbles)`, `--prom` (blank = 0); without
+  it the socket reads 0xFF (OH1E's DAC socket, ham builds).
+- **Synth**: channel n at divider 18175 + n (18176-18355 in its scan;
+  the MD59 is 19375 + n); `nmtlink.CH1_DIV` per model.
+- **Audio gates** (ham sources' MD50 defines, AP1 text): earpiece H latch
+  1 bit 1, SAT NPHI latch 1 bit 2 and microphone NMIC latch 1 bit 3
+  **active low**, HF latch 3 bit 3, ALO/KV latch 5 bits 2/1. No compandor
+  on AP1: nmtlink adds osmocom `-C 0` and keeps the link linear.
+- The phone skips the combined CC/TC for its first scan rounds when
+  calling out (12 s from off-hook to seizure with one channel).
 ## osmocom-analog NMT
 
 Docs at http://osmocom-analog.eversberg.eu/docs/nmt.html (HTTP only;
