@@ -156,3 +156,17 @@
   mostly lost to the phone's late earpiece (default 3 rings). The live
   microphone was 10 dB hot on osmocom's scale; now scaled like the
   radio's devices (0.26 rms in, 0.28 rms at the earpiece).
+
+## 2026-10-12: MD50 first look; osmocom moved
+
+- osmocom rebuilt in ~/src/osmo (the prefix is baked into rpaths, so not
+  moved); ~/osmo removed after checking the new build.
+- MD50: PROM reader found from the only `ldi C0; phi` in the code; page
+  scheme (last programmed page) and layout from 0x4CB3. The emulator's
+  PROM read now takes A4-A7 from the latches (`Radio.prom`).
+- With a PROM the phone still idled: 0x56BE is a ROM checksum and fails
+  for na1 (0x33 short). A near-match scan of na1 against shared MD59 code
+  found only branch-address differences. A `pkill -f` pattern killed my
+  own shell again.
+- With the sum patched it passes both checks and still idles; 0x8338 is
+  the 4021 byte with bit 1 never read. Stopped at the idle event loop.

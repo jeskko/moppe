@@ -1,0 +1,21 @@
+; Symbols for the original Mobira Talkman MD50 image (na0 at 0000, na1 at
+; 4000, each mirrored: cat na0 na0 na1 na1), CDP1802 code, for
+; emu/python/cdp1802dis.py --1802 --scrt 4 --syms.  "ADDR name [; comment]".
+; Our own reverse-engineering notes; the ROM itself is Nokia's.
+00EF boot_prom_call  ; call prom_read; rE = own-number digits that changed
+014A boot_resume     ; rE = 0, EF3 and latch-5 bit 3 shadow: resume path (MD59 01C3)
+01B0 boot_normal     ; normal start (MD59 0245)
+0201 boot_checks     ; rom_check, then 5495; nonzero rB = error (MD59 02B6)
+0246 boot_mode       ; 8338 bit 1 (never read: 4E58 is br) -> 58E8
+0A67 hagel_bit       ; = MD59 0BF3
+0B61 frame_check     ; = MD59 0D08
+4898 delay           ; = MD59 2FB7
+4A8F ffsk_check      ; = MD59 31C5
+4B1C hunt_on         ; = MD59 3254
+4B22 scan_ctrl       ; = MD59 325A
+4CB3 prom_read       ; ID PROM: last page with nibble 0 != 0 -> 83F6-FC, 83D0-D9
+4E1E inputs          ; 4021 into 8338 (DA, PW, RF OFF, HK, VC, PC, -, POR); bit 1 skipped
+5200 idle_wait       ; idle: wait for rD event bits E0 (sep rF scheduler)
+56BE rom_check       ; sums 0000-1FFF / 4000-5EFF vs 5FF0-F5: rB 4 / 5
+58E8 boot_idle       ; 8338 bit 7 (DA) -> else idle_wait
+5A0D isr             ; = MD59 4C0F

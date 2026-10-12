@@ -18,17 +18,17 @@ music on hold from a file, and in `md5xtui.py`. Checked on private
 PipeWire null sinks (tones each way at the calibrated levels; osmocom's
 own wall-clock timeouts now run and did catch two bugs).
 
-    emu/tools/osmocom-analog/build.sh ~/osmo          # once; prints the nmt binary
+    emu/tools/osmocom-analog/build.sh ~/src/osmo          # once; prints the nmt binary
     # lockstep, scripted (fast, no sound):
     cd /tmp && ~/src/moppe/emu/tools/osmocom-analog/run-nmt.sh \
-        ~/osmo/osmocom-analog/src/nmt/nmt \
+        ~/src/osmo/osmocom-analog/src/nmt/nmt \
         ~/src/moppe/reference/oh5nxo/mods/Mx5x/orig/MD59SB.raw.orig 60 \
         --eeprom 8123,456F,1234,0,111A,26FF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,FFFF,14DC \
         --keys 26:0123456,30:offhook,50:onhook
     # interactive, real time, with sound:
     python3 emu/python/md5xtui.py --rom reference/oh5nxo/mods/Mx5x/orig/MD59SB.raw.orig \
         --model MD59 --cu CU59 --eeprom 8123,...,14DC --ram /tmp/md59.ram \
-        --nmt ~/osmo/osmocom-analog/src/nmt/nmt \
+        --nmt ~/src/osmo/osmocom-analog/src/nmt/nmt \
         --radio-out pipewire --radio-in pipewire --hold-music music.flac
 
 (the EEPROM image is the one programmed in LOCAL: number 8 123456, lock
@@ -70,11 +70,13 @@ Next, in order:
 5. **Separate calling and traffic channels** (`-k 1 -k 2` with `CC` and
    `TC` types) and channel change during a call: the phone's traffic
    channel search and the 0x839A/0x8300 number copy are untested there.
-6. **MD50 original** (`na0`/`na1`): 74S287 ID PROM format, same path.
+6. **MD50 original** (`na0`/`na1`): PROM format and boot checks
+   found (see MD50 below); it waits in its idle loop instead of
+   scanning. The na1 dump fails its own checksum.
 
 ### Working notes for the next session
 
-- osmocom is built in `~/osmo` (`build.sh ~/osmo`).
+- osmocom is built in `~/src/osmo` (`build.sh ~/src/osmo`).
 - Test sound on private sinks, never the default output: `pactl
   load-module module-null-sink sink_name=X channel_map=mono`, plus
   `module-remap-source master=X.monitor source_name=X_src` and `pactl
@@ -216,12 +218,38 @@ Symbols found so far: [nmt-md59.sym](nmt-md59.sym) (for
 
 ## MD50 (original firmware)
 
-Boots without a watchdog reset: lamp test, one synth load at 2.4 s
-(N=228 A=25, div 18265), then a loop around 0x5A0D with a blank display
-for 30 s. The 74S287 ID PROM reads 0xFF (not programmed); its format and
-the PROM's A4-A7 (from the latches) are not worked out yet. Left until
-the MD59 works.
+Symbols: [nmt-md50.sym](nmt-md50.sym). CDP1802 code (no 1806 opcodes),
+much of it shared with the MD59 (routines found by byte pattern: the
+frame decoder, FFSK check, scan control, ISR).
 
+- **ID PROM** (74S287, 256 x 4, one-time programmable): 16 pages of 16
+  nibbles; A0-A3 from the bus, A4-A6 from latch 7 bits 1-3 and A7 from
+  latch 6 bit 1 (latch 6 bit 2 powers it). `prom_read` (0x4CB3) takes the
+  last page whose first nibble is not 0 (each re-programming burns the
+  next page): nibbles 0-6 = Z X1..X6 to 0x83F6-FC (as the MD59), nibbles
+  7-15 and 0 again (A0-A3 wrap) to 0x83D0-D9, 0 stored as 0xA. 0x83D0-D3
+  is a 4-digit code compared with and copied to the dial buffer (the
+  lock code, probably), D4/D5 bit 0 option flags. rE = digits that
+  differ from RAM. The emulator: `Radio.prom(nibbles)` (blank = 0);
+  without it the socket reads 0xFF (OH1E's DAC socket, ham builds).
+- **ROM test** (0x56BE): 24-bit sums of 0000-1FFF and 4000-5EFF against
+  5FF0-F2 / 5FF3-F5 (error 4 / 5). na0 passes; **na1 is 0x33 short**
+  (sum 0x139D1D, stored 0x139D50): the dump differs from what was
+  shipped (a misread or a patch; OH5NXO's 2012 disassembly `foo1` has the
+  same bytes; no single suspect byte found). Error 5 skips the scan.
+  With the stored sum patched in the loaded image (not the file) both
+  checks pass.
+- **4021 inputs** (0x4E1E) to 0x8338 like the MD59's, but the bit 1
+  read is a `br` (0x4E58), so bit 1 is always 0 and the boot goes to
+  0x58E8 and the idle event loop 0x5200. (A `br` where the pattern has
+  `b3` may be a patch: 0x36 -> 0x30 is 6 of the 0x33.)
+- **Where it stops** (2026-10-12): with a PROM and the sum patched, the
+  phone boots, takes keys (digits on the CU53 display, E toggles HF),
+  loads the synth once (N=228 A=25, div 18265) and waits in 0x5200 for
+  rD event bits (E0) that never come; no calling-channel scan. Next:
+  what sets those bits (the scheduler entered by `sep rF`, MD59
+  0x1204) and what starts the scan in the MD59 (its 02FE path), then
+  the MD50 synth formula for its channel (div 18265 at power-on).
 ## osmocom-analog NMT
 
 Docs at http://osmocom-analog.eversberg.eu/docs/nmt.html (HTTP only;
