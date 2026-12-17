@@ -59,7 +59,11 @@ when the PCF8574 /INT and the IRQ0 function share it on hardware (the
 emulator reads the pin); what OUT0.3 (RAM PAGE) does to the NV window on hardware (Nokia toggles
 it, the emulator ignores it, we keep it 0); whether the supply really drops on IC39 OFF
 with the ignition line high (the firmware then waits for PWR and
-restarts).
+restarts). Headless (repeater) use: in the emulator the firmware runs on
+without the head (receives, squelches, transmits on PTT; test
+`Headless`); the schematic's ignition input only switches on, on a
+rising edge (r40.md "Power on/off"). Not tried on hardware: start-up by
+an IGN edge, and a contact glitch on unplugging read as a PWR press.
 
 ## Firmware layout
 

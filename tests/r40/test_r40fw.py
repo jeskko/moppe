@@ -101,6 +101,27 @@ CODES = {"OK": 0x80, "CLR": 0x81, "FNC": 0x82, "RCL": 0x83, "UP": 0x84, "DOWN": 
 CODES.update({c: ord(c) for c in "0123456789*#"})
 
 
+
+class Headless(unittest.TestCase):
+    def test_runs_without_head(self):
+        # control head unplugged (its devices NACK; /INT up or stuck low):
+        # no power-off, the squelch still follows AN1 and PTT transmits
+        for mode in (1, 2):
+            r = booted()
+            r.head_unplugged(mode)
+            r.run(2)
+            self.assertEqual(r.sreg(0) & 0x02, 0x02)      # noise: muted
+            r.set_adc(1, 0)
+            r.run(1)
+            self.assertEqual(r.sreg(0) & 0x06, 0)         # open, not off
+            r.ptt(True)
+            r.run(1)
+            self.assertEqual((r.out(1) & 1, r.pll(1)[-1]), (1, 433.5e6))
+            r.ptt(False)
+            r.run(10)
+            self.assertNotIn("POWEROFF", [e[1] for e in r.events])
+            self.assertEqual(faults(r), [])
+
 class Keypad(unittest.TestCase):
     def test_every_known_key_while_held(self):
         r = booted()
